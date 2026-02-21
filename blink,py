@@ -1,0 +1,53 @@
+import cv2
+import mediapipe as mp
+import time
+
+# Initialize Mediapipe Face Mesh
+mp_face_mesh = mp.solutions.face_mesh
+face_mesh = mp_face_mesh.FaceMesh(refine_landmarks=True)
+
+# Indices for Eye Landmarks (Top, Bottom, Left, Right)
+LEFT_EYE = [362, 385, 387, 263, 373, 380]
+RIGHT_EYE = [33, 160, 158, 133, 153, 144]
+
+def get_aspect_ratio(landmarks, eye_indices):
+    # Simple vertical vs horizontal distance calculation
+    # In a "Big Program," we use the Euclidean distance between eyelid points
+    p2_p6 = landmarks[eye_indices[1]].y - landmarks[eye_indices[5]].y
+    p3_p5 = landmarks[eye_indices[2]].y - landmarks[eye_indices[4]].y
+    p1_p4 = landmarks[eye_indices[0]].x - landmarks[eye_indices[3]].x
+    return (abs(p2_p6) + abs(p3_p5)) / (2.0 * abs(p1_p4))
+
+cap = cv2.VideoCapture(0)
+blink_threshold = 0.20  # Adjust based on your eye shape
+blink_frames = 3
+counter = 0
+
+while cap.isOpened():
+    success, image = cap.read()
+    if not success: break
+
+    # Flip and convert to RGB
+    image = cv2.cvtColor(cv2.flip(image, 1), cv2.COLOR_BGR2RGB)
+    results = face_mesh.process(image)
+    image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+
+    if results.multi_face_landmarks:
+        for face_landmarks in results.multi_face_landmarks:
+            ear_left = get_aspect_ratio(face_landmarks.landmark, LEFT_EYE)
+            ear_right = get_aspect_ratio(face_landmarks.landmark, RIGHT_EYE)
+            avg_ear = (ear_left + ear_right) / 2.0
+
+            if avg_ear < blink_threshold:
+                counter += 1
+            else:
+                if counter >= blink_frames:
+                    print("ACTION TRIGGERED: Blink Detected!")
+                    # PLACE YOUR "ACT" CODE HERE (e.g., mouse click, send API request)
+                counter = 0
+
+    cv2.imshow('Blink2Act Pro', image)
+    if cv2.waitKey(5) & 0xFF == 27: break
+
+cap.release()
+cv2.destroyAllWindows()
